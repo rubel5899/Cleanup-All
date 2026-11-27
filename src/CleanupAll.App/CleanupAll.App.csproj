@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\CleanupAll.Core\CleanupAll.Core.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AssemblyName>CleanupAll</AssemblyName>
+    <RootNamespace>CleanupAll.App</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\CleanupAll.ico</ApplicationIcon>
+    <Version>0.1.0</Version>
+    <Company>Cleanup All</Company>
+    <Product>Cleanup All</Product>
+    <Description>Portable Windows RAM and disk cleanup tool</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\CleanupAll.ico" />
+    <Resource Include="Assets\cleanupall-icon-256.png" />
+  </ItemGroup>
+
+</Project>

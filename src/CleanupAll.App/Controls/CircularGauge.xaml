@@ -1,0 +1,16 @@
+﻿<UserControl x:Class="CleanupAll.App.Controls.CircularGauge"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             mc:Ignorable="d" x:Name="Root" d:DesignHeight="160" d:DesignWidth="160">
+    <Grid Width="{Binding Size, ElementName=Root}" Height="{Binding Size, ElementName=Root}">
+        <Ellipse Stroke="{Binding TrackBrush, ElementName=Root}" StrokeThickness="{Binding StrokeThickness, ElementName=Root}" Fill="Transparent"/>
+        <Path x:Name="ArcPath" Stroke="{Binding ProgressBrush, ElementName=Root}" StrokeThickness="{Binding StrokeThickness, ElementName=Root}" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Fill="Transparent"/>
+        <Ellipse Margin="18" Fill="{Binding InnerBrush, ElementName=Root}"/>
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+            <TextBlock Text="{Binding CenterText, ElementName=Root}" FontSize="{Binding CenterFontSize, ElementName=Root}" FontWeight="Bold" Foreground="{Binding ProgressBrush, ElementName=Root}" HorizontalAlignment="Center"/>
+            <TextBlock Text="{Binding SubText, ElementName=Root}" FontSize="11" Foreground="#64748B" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="90"/>
+        </StackPanel>
+    </Grid>
+</UserControl>

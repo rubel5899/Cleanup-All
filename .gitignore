@@ -1,0 +1,30 @@
+﻿# Build outputs
+[Bb]in/
+[Oo]bj/
+[Tt]est[Rr]esults/
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.log
+
+# Temp / OS
+*.tmp
+*.bak
+Thumbs.db
+.DS_Store
+
+# Local publish/temp - keep required published EXE only
+artifacts/**
+!artifacts/publish/
+!artifacts/publish/win-x64/
+!artifacts/publish/win-x64/CleanupAll.exe
+!artifacts/publish/CleanupAll.exe
+
+# Local env/secrets
+.env
+.env.*
+*.pfx
+*.snk
+secrets.json
