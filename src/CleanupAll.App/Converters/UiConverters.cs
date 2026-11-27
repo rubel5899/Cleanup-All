@@ -18,7 +18,7 @@ public sealed class ActionStatusToBrushConverter : IValueConverter
             ActionStatus.Partial => ("#1E5FCC", "#EDF4FF", "#D7E7FF"),
             ActionStatus.Running => ("#1E5FCC", "#EDF4FF", "#D7E7FF"),
             ActionStatus.NeedsAdmin => ("#8A5600", "#FFF7E8", "#F0DFC7"),
-            ActionStatus.Failed => ("#B3261E", "#FDECEC", "#F2CACA"),
+            ActionStatus.Failed => ("#6B7280", "#F3F5F7", "#D7DEE5"),
             ActionStatus.Skipped => ("#5D6D7E", "#F3F6FA", "#E0E7EF"),
             _ => ("#5D6D7E", "#F3F6FA", "#E0E7EF")
         };

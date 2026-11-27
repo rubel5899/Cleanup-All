@@ -2,6 +2,20 @@
 
 Cleanup All is a portable Windows maintenance app for non-technical users. It provides a modern dashboard for RAM cleanup and safe disk cleanup, with clear live activity, honest status reporting, and safety-first behavior.
 
+## Download Cleanup All for Windows
+
+**[Download the latest Cleanup All for Windows (x64) from GitHub Releases](https://github.com/rubel5899/Cleanup-All/releases/latest)**
+
+### How to download
+1. Open the **[Latest Release](https://github.com/rubel5899/Cleanup-All/releases/latest)** page.
+2. Under **Assets**, click **`CleanupAll.exe`** to download it.
+3. Save the file to a folder you trust (for example, `Downloads` or `Desktop`).
+
+### How to run
+1. Double-click `CleanupAll.exe`.
+2. Windows SmartScreen may warn about an unsigned app; choose **More info** > **Run anyway** only if you trust this release.
+3. For RAM cleanup actions that require elevation, click **Run as Administrator** in the app and accept the Windows UAC prompt.
+
 > **Safety note:** Cleanup All does not silently delete unknown files, does not clean personal files, and does not guarantee performance improvement after RAM cleanup.
 
 ## Features
@@ -45,14 +59,6 @@ Cleanup All is a portable Windows maintenance app for non-technical users. It pr
 - No installation required for the published EXE.
 - Administrator permission is required for RAM cleanup actions; disk cleanup may also encounter protected locations.
 
-## Download and Run
-
-1. Download the latest published EXE from:
-   - `artifacts/publish/win-x64/CleanupAll.exe` in this repository.
-2. Place it in a folder you trust (portable app).
-3. Run `CleanupAll.exe`.
-4. For RAM cleanup actions that require elevation, use **Run as Administrator** and accept the Windows UAC prompt.
-
 ## Build from Source
 
 ### Prerequisites
@@ -88,7 +94,6 @@ Output: `artifacts/publish/win-x64/CleanupAll.exe`
 - `src/CleanupAll.Core` - RAM/disk cleaning services, safety rules, models.
 - `tests/CleanupAll.Core.Tests` - automated core tests.
 - `docs/TESTING.md` - testing notes/evidence checklist.
-- `artifacts/publish/win-x64` - published Windows x64 EXE.
 
 ## License
 
