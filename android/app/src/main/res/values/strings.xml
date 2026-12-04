@@ -1,0 +1,7 @@
+<resources>
+  <string name="app_name">Cleanup All</string>
+  <string name="storage_info">Storage info</string>
+  <string name="clear_cache">Clear app cache</string>
+  <string name="open_storage">Open storage settings</string>
+  <string name="limitations">Android limits: this app cannot perform Windows RAM/standby/working-set cleanup, cannot delete protected system files, and can only clean app-accessible cache/data. For full Windows maintenance, use Cleanup All for Windows.</string>
+</resources>
