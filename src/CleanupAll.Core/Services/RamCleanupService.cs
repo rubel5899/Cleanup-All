@@ -22,7 +22,7 @@ public sealed class RamCleanupService : IRamCleanupService
         _log = log;
     }
 
-    private static readonly (string Name, string Description, Func<RamCleanupService, CancellationToken, Task<OperationResult>> Action, bool RequiresAdmin, bool Undocumented)[] Steps =
+    private static readonly (string Name, string Description, Func<RamCleanupService, CancellationToken, Task<OperationResult>> Action, bool RequiresAdmin, bool Undocumented)[] WindowsSteps =
     [
         ("Empty Working Sets", "Trims working sets of accessible processes. May cause apps to reload data from disk.", (s, ct) => Task.Run(s.EmptyWorkingSets, ct), true, false),
         ("Empty System Working Set", "Flushes the system file cache working set using documented Windows API.", (s, ct) => Task.Run(s.EmptySystemWorkingSet, ct), true, false),
@@ -31,13 +31,34 @@ public sealed class RamCleanupService : IRamCleanupService
         ("Empty Priority 0 Standby List", "Purges lowest-priority standby memory. Uses undocumented Windows internal memory command.", (s, ct) => Task.Run(s.EmptyPriority0StandbyList, ct), true, true),
     ];
 
-    public IReadOnlyList<RamActionInfo> GetActions() => Steps.Select(s => new RamActionInfo(s.Name, s.Description, s.Undocumented)).ToList();
+    private static readonly (string Name, string Description, Func<RamCleanupService, CancellationToken, Task<OperationResult>> Action, bool RequiresAdmin, bool Undocumented)[] LinuxSteps =
+    [
+        ("Drop OS page cache", "Syncs filesystems, then tells Linux to drop clean page cache, dentries and inodes. Requires Administrator (root).", (s, ct) => Task.Run(s.DropLinuxCaches, ct), true, false),
+        ("Trim process memory", "Per-process working-set trimming is not supported on Linux; the kernel reclaims memory automatically.", (s, ct) => Task.Run(s.TrimProcessesUnsupported, ct), false, false),
+    ];
+
+    private static readonly (string Name, string Description, Func<RamCleanupService, CancellationToken, Task<OperationResult>> Action, bool RequiresAdmin, bool Undocumented)[] MacSteps =
+    [
+        ("Purge inactive memory", "Runs the macOS purge command to release inactive memory. May require Administrator permission.", (s, ct) => Task.Run(s.PurgeMacMemory, ct), false, false),
+        ("Trim process memory", "Per-process working-set trimming is not supported on macOS; the system reclaims memory automatically.", (s, ct) => Task.Run(s.TrimProcessesUnsupported, ct), false, false),
+    ];
+
+    private static (string Name, string Description, Func<RamCleanupService, CancellationToken, Task<OperationResult>> Action, bool RequiresAdmin, bool Undocumented)[] Steps =>
+        OperatingSystem.IsWindows() ? WindowsSteps :
+        OperatingSystem.IsLinux() ? LinuxSteps : MacSteps;
+
+    public IReadOnlyList<RamActionInfo> GetActions()
+    {
+        var steps = Steps;
+        return steps.Select(s => new RamActionInfo(s.Name, s.Description, s.Undocumented)).ToList();
+    }
 
     public async Task<RamCleanupReport> RunAllAsync(IProgress<RamActionProgress>? progress, CancellationToken ct = default)
     {
+        var steps = Steps;
         var report = new RamCleanupReport { WasElevated = _elevation.IsElevated };
         var totalSw = Stopwatch.StartNew();
-        for (int i = 0; i < Steps.Length; i++)
+        for (int i = 0; i < steps.Length; i++)
         {
             if (ct.IsCancellationRequested)
             {
@@ -46,8 +67,8 @@ public sealed class RamCleanupService : IRamCleanupService
                 break;
             }
 
-            var (name, _, action, requiresAdmin, undocumented) = Steps[i];
-            var p = new RamActionProgress { Name = name, Step = i + 1, TotalSteps = Steps.Length, Status = ActionStatus.Running, Message = "Starting...", UsesUndocumentedApi = undocumented };
+            var (name, _, action, requiresAdmin, undocumented) = steps[i];
+            var p = new RamActionProgress { Name = name, Step = i + 1, TotalSteps = steps.Length, Status = ActionStatus.Running, Message = "Starting...", UsesUndocumentedApi = undocumented };
             report.Actions.Add(p);
             progress?.Report(Clone(p));
 
@@ -88,7 +109,7 @@ public sealed class RamCleanupService : IRamCleanupService
             p.Details = result.Details;
             p.Elapsed = sw.Elapsed;
             progress?.Report(Clone(p));
-            _log.Info($"RAM {i + 1}/{Steps.Length} '{name}': {result.Status} - {result.Message} {(result.Details ?? "")}");
+            _log.Info($"RAM {i + 1}/{steps.Length} '{name}': {result.Status} - {result.Message} {(result.Details ?? "")}");
         }
 
         totalSw.Stop();
@@ -97,16 +118,17 @@ public sealed class RamCleanupService : IRamCleanupService
         return report;
     }
 
-    private static void MarkRemainingCancelled(RamCleanupReport report, int startIndex, IProgress<RamActionProgress>? progress)
+    private void MarkRemainingCancelled(RamCleanupReport report, int startIndex, IProgress<RamActionProgress>? progress)
     {
-        for (int j = startIndex; j < Steps.Length; j++)
+        var steps = Steps;
+        for (int j = startIndex; j < steps.Length; j++)
         {
-            var (name, _, _, _, undocumented) = Steps[j];
+            var (name, _, _, _, undocumented) = steps[j];
             var skipped = new RamActionProgress
             {
                 Name = name,
                 Step = j + 1,
-                TotalSteps = Steps.Length,
+                TotalSteps = steps.Length,
                 Status = ActionStatus.Skipped,
                 Message = "Cancelled before this action started.",
                 Details = "Operation was cancelled by the user before this action ran.",
@@ -123,6 +145,7 @@ public sealed class RamCleanupService : IRamCleanupService
         Name = p.Name, Step = p.Step, TotalSteps = p.TotalSteps, Status = p.Status, Message = p.Message, Details = p.Details, Elapsed = p.Elapsed, UsesUndocumentedApi = p.UsesUndocumentedApi
     };
 
+#if WINDOWS
     internal OperationResult EmptyWorkingSets()
     {
         int attempted = 0, succeeded = 0, denied = 0, failed = 0;
@@ -204,4 +227,53 @@ public sealed class RamCleanupService : IRamCleanupService
     internal OperationResult EmptyModifiedPageList() => RunMemoryListCommand(NativeMemory.SYSTEM_MEMORY_LIST_COMMAND.MemoryFlushModifiedList, "Modified page list flush");
     internal OperationResult EmptyStandbyList() => RunMemoryListCommand(NativeMemory.SYSTEM_MEMORY_LIST_COMMAND.MemoryPurgeStandbyList, "Standby list purge");
     internal OperationResult EmptyPriority0StandbyList() => RunMemoryListCommand(NativeMemory.SYSTEM_MEMORY_LIST_COMMAND.MemoryPurgeLowPriorityStandbyList, "Priority 0 standby list purge");
+#else
+    internal OperationResult EmptyWorkingSets() => TrimProcessesUnsupported();
+    internal OperationResult EmptySystemWorkingSet() => TrimProcessesUnsupported();
+    internal OperationResult EmptyModifiedPageList() => TrimProcessesUnsupported();
+    internal OperationResult EmptyStandbyList() => TrimProcessesUnsupported();
+    internal OperationResult EmptyPriority0StandbyList() => TrimProcessesUnsupported();
+#endif
+
+    internal OperationResult TrimProcessesUnsupported() =>
+        OperationResult.Partial("Per-process working-set trimming is not supported on this operating system; the OS reclaims memory automatically.");
+
+    internal OperationResult DropLinuxCaches()
+    {
+        try
+        {
+            using (var sync = Process.Start(new ProcessStartInfo("sync") { UseShellExecute = false }))
+            {
+                sync?.WaitForExit(30000);
+            }
+            File.WriteAllText("/proc/sys/vm/drop_caches", "3");
+            return OperationResult.Ok("OS page cache dropped (sync + drop_caches=3).");
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return OperationResult.NeedsAdmin("Writing /proc/sys/vm/drop_caches requires root.", ex.Message);
+        }
+        catch (Exception ex)
+        {
+            return OperationResult.Fail("Could not drop OS page cache.", ex.Message);
+        }
+    }
+
+    internal OperationResult PurgeMacMemory()
+    {
+        try
+        {
+            var psi = new ProcessStartInfo("/usr/bin/purge") { UseShellExecute = false, RedirectStandardError = true };
+            using var proc = Process.Start(psi);
+            if (proc is null) return OperationResult.Fail("Could not start the purge command.");
+            proc.WaitForExit(60000);
+            if (proc.ExitCode == 0) return OperationResult.Ok("Inactive memory purged with the macOS purge command.");
+            var err = proc.StandardError.ReadToEnd().Trim();
+            return OperationResult.Fail($"purge exited with code {proc.ExitCode}.", err);
+        }
+        catch (Exception ex)
+        {
+            return OperationResult.Fail("Could not run the purge command.", ex.Message);
+        }
+    }
 }

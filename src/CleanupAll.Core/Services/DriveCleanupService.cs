@@ -20,10 +20,11 @@ public sealed class DriveCleanupService : IDriveCleanupService
         "temp", "tmp", "cache", "caches", "logs", "log", ".cache"
     };
 
-    private static readonly HashSet<string> ProtectedRootNames = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<string> ProtectedRootNames = new(PathSafety.PathComparer)
     {
         "$recycle.bin", "system volume information", "recovery", "msocache", "perflogs", "config.msi",
-        "program files", "program files (x86)", "windows", "programdata", "users"
+        "program files", "program files (x86)", "windows", "programdata", "users",
+        "proc", "sys", "dev", "etc", "usr", "bin", "sbin", "boot", "library", "private"
     };
 
     public DriveCleanupService(IAppLogger log, IElevationService elevation)
@@ -34,7 +35,10 @@ public sealed class DriveCleanupService : IDriveCleanupService
 
     public IReadOnlyList<DriveInfoModel> GetDrives()
     {
-        var sys = Path.GetPathRoot(Environment.GetFolderPath(Environment.SpecialFolder.Windows)) ?? @"C:\";
+        var winRoot = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        var sys = !string.IsNullOrWhiteSpace(winRoot)
+            ? (Path.GetPathRoot(winRoot) ?? winRoot)
+            : (Path.GetPathRoot(Environment.CurrentDirectory) ?? "/");
         DriveInfo[] drives;
         try { drives = DriveInfo.GetDrives(); }
         catch (Exception ex) { _log.Error("GetDrives failed", ex); return []; }
@@ -69,15 +73,15 @@ public sealed class DriveCleanupService : IDriveCleanupService
                     DriveType = SafeGet(() => d.DriveType.ToString(), "Unknown") ?? "Unknown",
                     FileSystem = fs,
                     IsReady = ready,
-                    IsSystemDrive = ready && string.Equals(Path.GetFullPath(root), Path.GetFullPath(sys), StringComparison.OrdinalIgnoreCase),
+                    IsSystemDrive = ready && string.Equals(Path.GetFullPath(root), Path.GetFullPath(sys), PathSafety.PathComparison),
                     TotalBytes = total,
                     FreeBytes = free,
                     StatusMessage = status
                 };
             })
-            .GroupBy(d => NormalizeForCompare(d.Root), StringComparer.OrdinalIgnoreCase)
+            .GroupBy(d => NormalizeForCompare(d.Root), PathSafety.PathComparer)
             .Select(g => g.OrderByDescending(x => x.IsReady).ThenByDescending(x => x.TotalBytes ?? 0).First())
-            .OrderBy(d => d.Root, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(d => d.Root, PathSafety.PathComparer)
             .ToList();
     }
 
@@ -155,6 +159,7 @@ public sealed class DriveCleanupService : IDriveCleanupService
         var localLow = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "AppData", "LocalLow");
         var programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
 
+#if WINDOWS
         var targets = new (string Path, string Category, string Reason, bool AllowFiles, bool AllowEmptyDirs)[]
         {
             (Path.Combine(win, "Temp"), "Windows Temp", "Windows temporary files. Safe to remove if not in use.", true, true),
@@ -170,6 +175,16 @@ public sealed class DriveCleanupService : IDriveCleanupService
             (Path.Combine(programData, "Microsoft\\Windows\\WER\\ReportArchive"), "Windows Error Reports", "System WER archive files.", true, true),
             (Path.Combine(local, "D3DSCache"), "DirectX Shader Cache", "Rebuildable shader cache. Removing may cause temporary stutter in apps/games afterward.", true, true),
         };
+#else
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var targets = new (string Path, string Category, string Reason, bool AllowFiles, bool AllowEmptyDirs)[]
+        {
+            (Path.GetTempPath(), "User Temp", "Current user temporary files. Safe to remove if not in use.", true, true),
+            (Path.Combine(home, ".cache"), "User Cache", "User cache under ~/.cache. Safe to remove if not in use.", true, true),
+            (Path.Combine(home, ".local", "share", "Trash"), "Trash", "Trash contents. Safe to remove if not in use.", true, true),
+            (Path.Combine(home, "Library", "Caches"), "macOS User Cache", "macOS user cache files. Safe to remove if not in use.", true, true),
+        };
+#endif
 
         foreach (var t in targets.DistinctBy(x => NormalizeForCompare(x.Path)))
         {
@@ -255,7 +270,7 @@ public sealed class DriveCleanupService : IDriveCleanupService
         if (drive.IsSystemDrive && !PathSafety.IsAllowedTempCleanupPath(full))
         {
             // Allow some system-safe known locations that we explicitly listed
-            bool explicitlyAllowed = category is "Windows Error Reports" or "DirectX Shader Cache" or "Crash Dumps" or "Browser Cache";
+            bool explicitlyAllowed = category is "Windows Error Reports" or "DirectX Shader Cache" or "Crash Dumps" or "Browser Cache" or "User Cache" or "Trash" or "macOS User Cache";
             if (!explicitlyAllowed)
             {
                 result.Warnings.Add($"Skipped non-whitelisted system path: {full}");
@@ -342,7 +357,7 @@ public sealed class DriveCleanupService : IDriveCleanupService
             if (drive.IsSystemDrive && !PathSafety.IsAllowedTempCleanupPath(full))
             {
                 // system drive: only known-safe categories allowed to be auto-selected
-                bool knownSystemSafe = category is "Windows Temp" or "User Temp" or "App Temp" or "Browser Cache" or "Windows Error Reports" or "Crash Dumps" or "DirectX Shader Cache";
+                bool knownSystemSafe = category is "Windows Temp" or "User Temp" or "App Temp" or "Browser Cache" or "Windows Error Reports" or "Crash Dumps" or "DirectX Shader Cache" or "User Cache" or "Trash" or "macOS User Cache";
                 if (!knownSystemSafe)
                 {
                     isProtected = true;
@@ -394,7 +409,7 @@ public sealed class DriveCleanupService : IDriveCleanupService
             .OrderBy(c => c.DriveRoot)
             .ThenBy(c => c.Category)
             .ThenByDescending(c => c.SizeBytes)
-            .ThenBy(c => c.Path, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(c => c.Path, PathSafety.PathComparer)
             .ToList();
         result.Candidates.Clear();
         result.Candidates.AddRange(dedup);
@@ -403,7 +418,7 @@ public sealed class DriveCleanupService : IDriveCleanupService
     public async Task<IReadOnlyList<DriveCleanupReport>> CleanAsync(IEnumerable<CleanupCandidate> selected, IProgress<DiskCleanupProgress>? progress = null, CancellationToken ct = default)
     {
         var list = selected.Where(c => c.IsSelected && !c.IsProtected).ToList();
-        var byDrive = list.GroupBy(c => c.DriveRoot, StringComparer.OrdinalIgnoreCase);
+        var byDrive = list.GroupBy(c => c.DriveRoot, PathSafety.PathComparer);
         var reports = new List<DriveCleanupReport>();
         int total = list.Count;
         int completed = 0;
@@ -411,7 +426,7 @@ public sealed class DriveCleanupService : IDriveCleanupService
 
         foreach (var group in byDrive)
         {
-            var drive = GetDrives().FirstOrDefault(d => string.Equals(d.Root, group.Key, StringComparison.OrdinalIgnoreCase))
+            var drive = GetDrives().FirstOrDefault(d => string.Equals(d.Root, group.Key, PathSafety.PathComparison))
                         ?? new DriveInfoModel { Root = group.Key, Name = group.Key, DriveType = "Unknown", FileSystem = "", IsReady = true, IsSystemDrive = false, VolumeLabel = "" };
             var report = new DriveCleanupReport { Drive = drive };
             // Delete files first, then empty dirs deepest-first.

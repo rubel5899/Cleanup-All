@@ -1,0 +1,13 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="CleanupAll.App.Controls.CircularGauge">
+  <Grid>
+    <Ellipse x:Name="Track" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    <Path x:Name="ArcPath" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    <Ellipse x:Name="Inner" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="#F8FBFF"/>
+    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="2">
+      <TextBlock x:Name="CenterTextBlock" HorizontalAlignment="Center" FontWeight="Bold" Foreground="#17212B"/>
+      <TextBlock x:Name="SubTextBlock" HorizontalAlignment="Center" FontSize="12" Foreground="#607082"/>
+    </StackPanel>
+  </Grid>
+</UserControl>
